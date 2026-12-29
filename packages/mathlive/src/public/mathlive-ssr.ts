@@ -44,7 +44,13 @@ import { applyInterBoxSpacing } from '../core/inter-box-spacing';
 import { layoutBox } from '../core/box-layout';
 import { LayoutOptions } from './options';
 import { ContextInterface } from 'core/types';
-import { getMacroDefinition, getMacros } from '../latex-commands/definitions';
+import {
+  getMacroDefinition,
+  getMacros,
+  normalizeMacroDictionary,
+} from '../latex-commands/definitions';
+
+const CALLED_COMMAND = /\\([a-zA-Z@]+)/g;
 
 /**
  * Convert a LaTeX string to a string of HTML markup.
@@ -414,10 +420,57 @@ function normalizedMacros(macros: MacroDictionary): NormalizedMacroDictionary {
   let known = normalizedByDictionary.get(macros);
   if (!known) {
     // the document's own come over MathLive's
-    known = getMacros(macros);
+    known = withoutLoops(
+      getMacros(macros),
+      Object.keys(normalizeMacroDictionary(macros))
+    );
     normalizedByDictionary.set(macros, known);
   }
   return known;
+}
+
+// MathLive expands a macro that reaches itself without end, as \\renewcommand{\\emptyset}{\\empty}
+// does through its own \\empty: the document's gives way to MathLive's, if it has one
+function withoutLoops(
+  macros: NormalizedMacroDictionary,
+  documentNames: readonly string[]
+): NormalizedMacroDictionary {
+  const builtIn = getMacros();
+  const result = { ...macros };
+  const replaceable = new Set(documentNames);
+  let hasReplaced = true;
+  // MathLive's definition can close another loop through the document's
+  while (hasReplaced) {
+    hasReplaced = false;
+    for (const name of replaceable) {
+      if (!reachesItself(name, result)) continue;
+      if (Object.prototype.hasOwnProperty.call(builtIn, name))
+        result[name] = builtIn[name];
+      else delete result[name];
+      replaceable.delete(name);
+      hasReplaced = true;
+    }
+  }
+  return result;
+}
+
+function reachesItself(
+  name: string,
+  macros: NormalizedMacroDictionary
+): boolean {
+  const seen = new Set<string>();
+  const pending = [name];
+  while (pending.length > 0) {
+    const { def } = macros[pending.pop()!];
+    for (const [, called] of def.matchAll(CALLED_COMMAND)) {
+      if (called === name) return true;
+      if (!Object.prototype.hasOwnProperty.call(macros, called)) continue;
+      if (seen.has(called)) continue;
+      seen.add(called);
+      pending.push(called);
+    }
+  }
+  return false;
 }
 
 /**

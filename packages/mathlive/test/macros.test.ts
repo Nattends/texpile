@@ -28,4 +28,30 @@ describe("a document's macros", () => {
       'ML__mathbfit'
     );
   });
+
+  // MathLive expands a macro that reaches itself without end
+  it.each([
+    ['\\emptyset', { emptyset: '\\empty' }],
+    ['\\coloneq', { coloneq: '\\colonequals' }],
+    ['\\dblcolon', { dblcolon: '\\coloncolon' }],
+    [
+      '\\colonequals',
+      { colonequals: '\\colonequals', coloneq: '\\colonequals' },
+    ],
+  ])('give way to MathLive when %s reaches itself', (latex, looping) => {
+    expect(validateLatex(latex, { macros: looping })).toEqual([]);
+    expect(convertLatexToMarkup(latex, { macros: looping })).not.toContain(
+      'ML__error'
+    );
+  });
+
+  it.each([[{ foo: '\\foo' }], [{ foo: '\\bar', bar: '\\baz', baz: '\\foo' }]])(
+    'are left out when only they make the loop: %o',
+    (looping) => {
+      expect(validateLatex('\\foo', { macros: looping })).not.toEqual([]);
+      expect(convertLatexToMarkup('\\foo', { macros: looping })).toContain(
+        'ML__error'
+      );
+    }
+  );
 });

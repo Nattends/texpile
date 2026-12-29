@@ -300,7 +300,8 @@ function alphabetSpelling(atom: Atom | undefined): string | undefined {
   const spelling = atom?.style?.verbatimAlphabet;
   if (!spelling || atom!.style.verbatimBold) return undefined;
   const [variant, variantStyle] = SYMBOL_ALPHABETS[spelling.slice(1)];
-  return atom!.style.variant === variant &&
+  // the AMS symbols keep their own font under any alphabet
+  return (atom!.style.variant === variant || atom!.style.variant === 'ams') &&
     atom!.style.variantStyle === variantStyle
     ? spelling
     : undefined;
@@ -322,9 +323,27 @@ function emitAlphabetRun(
   alphabet: string,
   options: ToLatexOptions
 ): string {
-  // inside the command already
-  const isNested = alphabetSpelling(run[0].parent) === alphabet;
+  const { parent, parentBranch } = run[0];
+  const isScript =
+    parentBranch === 'superscript' || parentBranch === 'subscript';
+  // inside the command already, unless this is a script written after it
+  const isNested =
+    alphabetSpelling(parent) === alphabet &&
+    (!isScript || canHoldScripts(parent!, alphabet));
   return emitCommandRun(run, isNested ? '' : alphabet, options);
+}
+
+// scripts go inside a unicode-math command when one of them was read in it and none of the
+// others would take its style there. The prime of `'` is read without a style.
+function canHoldScripts(atom: Atom, command: string): boolean {
+  const scripts = [
+    ...(atom.branch('subscript') ?? []),
+    ...(atom.branch('superscript') ?? []),
+  ].filter((x) => x.type !== 'first' && x.command !== '\\prime');
+  return (
+    scripts.some((x) => x.style.verbatimAlphabet === command) &&
+    scripts.every((x) => x.style.verbatimAlphabet)
+  );
 }
 
 // the command a bold run was read from, while its letters still have the shape that command
@@ -467,20 +486,12 @@ function emitCommandRun(
   // See issue #2867
   let trailingSupsub = '';
   const lastAtom = x[x.length - 1];
-  const scripts = [
-    ...(lastAtom.branch('subscript') ?? []),
-    ...(lastAtom.branch('superscript') ?? []),
-  ].filter((atom) => atom.type !== 'first');
-  // scripts set with the same unicode-math command stay inside it
   const hasTrailingSupsub =
     command &&
     x.length > 0 &&
     (lastAtom.branch('subscript') !== undefined ||
       lastAtom.branch('superscript') !== undefined) &&
-    !(
-      scripts.length > 0 &&
-      scripts.every((atom) => alphabetSpelling(atom) === command)
-    );
+    !canHoldScripts(lastAtom, command);
 
   if (hasTrailingSupsub) trailingSupsub = lastAtom.supsubToLatex(options);
 
