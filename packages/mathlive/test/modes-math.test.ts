@@ -124,3 +124,33 @@ describe('a unicode-math alphabet written back', () => {
     );
   });
 });
+
+// their own serializer writes the scripts, which go outside the command here
+describe('scripts after a command around an operator', () => {
+  it.each([
+    '\\symsf{\\operatorname{E}}_{x}',
+    '\\symbf{\\operatorname{f}}^{\\prime}',
+    '\\symbf{\\operatorname*{f}}_{x}',
+    '\\symbf{\\mathop{f}}_{x}',
+    '\\symbf{\\xrightarrow{f}}_{x}',
+    '\\mathsf{\\operatorname{E}}_{x}',
+    '\\mathbb{\\operatorname{E}}_{x}',
+    '\\mathsf{\\mathop{f}}_{x}',
+    '\\mathbb{\\xrightarrow{f}}^2',
+    // an infix command does not write its scripts, these are the denominator's
+    '\\mathsf{a\\over b_2}_2',
+  ])('are written once in %s', (latex) => {
+    expect(reread(latex)).toBe(latex);
+  });
+
+  it.each([
+    ["\\symbf{\\operatorname{f}'}", '\\symbf{\\operatorname{f}}^{\\prime}'],
+    [
+      '\\symbf{\\operatorname{f}^{\\symup{T}}}',
+      '\\symbf{\\operatorname{f}}^{\\symup{T}}',
+    ],
+  ])('leave the command in %s', (latex, written) => {
+    expect(reread(latex)).toBe(written);
+    expect(reread(written)).toBe(written);
+  });
+});

@@ -45,6 +45,7 @@ Release notes for Texpile Desktop. Add notes under `## [Unreleased]` as you work
 - fix: snippet losing its places when another one is typed inside it (by @louisqli)
 - fix: \bmod, \iff and other commands marked as errors in math previews (by @Nattends)
 - fix: unicode-math commands such as \symbfit marked as errors in math previews (by @Nattends)
+- fix: scripts written twice on \operatorname inside \mathsf, \mathbb and other font commands (by @Nattends)
 
 ## [2.3.0] - 2026-12-20
 

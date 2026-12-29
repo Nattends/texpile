@@ -421,13 +421,25 @@ function normalizedMacros(macros: MacroDictionary): NormalizedMacroDictionary {
   let known = normalizedByDictionary.get(macros);
   if (!known) {
     // the document's own come over MathLive's
+    const own = normalizeMacroDictionary(macros);
     known = withoutLoops(
-      getMacros(macros),
-      Object.keys(normalizeMacroDictionary(macros))
+      { ...macrosWithoutCommand(), ...own },
+      Object.keys(own)
     );
     normalizedByDictionary.set(macros, known);
   }
   return known;
+}
+
+// \\coloneqq, \\mod and others are also commands, which space better than MathLive's macros
+let builtInMacros: NormalizedMacroDictionary | undefined;
+function macrosWithoutCommand(): NormalizedMacroDictionary {
+  builtInMacros ??= Object.fromEntries(
+    Object.entries(getMacros()).filter(
+      ([name]) => !getDefinition(`\\${name}`)
+    )
+  );
+  return builtInMacros;
 }
 
 // MathLive expands a macro that reaches itself without end, as \\renewcommand{\\emptyset}{\\empty}
@@ -436,7 +448,7 @@ function withoutLoops(
   macros: NormalizedMacroDictionary,
   documentNames: readonly string[]
 ): NormalizedMacroDictionary {
-  const builtIn = getMacros();
+  const builtIn = macrosWithoutCommand();
   const result = { ...macros };
   // MathLive's names first: giving one back can end the loop of a name only the document has
   const isMathLive = (name: string): number =>

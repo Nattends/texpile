@@ -17,6 +17,22 @@ describe("a document's macros", () => {
     ).not.toContain('ML__error');
   });
 
+  // MathLive also has a macro by the name of these commands, which spaces them less well
+  it.each([
+    'coloneqq',
+    'coloneq',
+    'colonequals',
+    'limsup',
+    'liminf',
+    'mod',
+    'mathstrut',
+  ])('leave the command \\%s as it is', (command) => {
+    const latex = `a\\${command} b`;
+    expect(convertLatexToMarkup(latex, { macros: {} })).not.toBe(
+      convertLatexToMarkup(latex)
+    );
+  });
+
   it('come before the one MathLive has by the same name', () => {
     expect(convertLatexToMarkup('a\\iff b', { macros })).toContain('⇒');
     expect(convertLatexToMarkup('a\\iff b', { macros: {} })).toContain('⟺');

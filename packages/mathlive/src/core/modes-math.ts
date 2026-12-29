@@ -532,7 +532,15 @@ function emitCommandRun(
       if (hasTrailingSupsub && index === x.length - 1) {
         // Get the definition to check if it has a custom serializer
         const def = getDefinition(atom.command, atom.mode);
-        if (def?.serialize) return def.serialize(atom, options);
+        if (def?.serialize) {
+          const written = def.serialize(atom, options);
+          // \operatorname and others write the scripts too. An infix command does not:
+          // what it ends with is its own
+          const isInfix = 'infix' in def && def.infix;
+          return !isInfix && written.endsWith(trailingSupsub)
+            ? written.slice(0, written.length - trailingSupsub.length)
+            : written;
+        }
 
         // Serialize the atom without superscript/subscript
         if (atom.body && atom.command)
