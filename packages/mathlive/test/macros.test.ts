@@ -45,7 +45,16 @@ describe("a document's macros", () => {
     );
   });
 
-  it.each([[{ foo: '\\foo' }], [{ foo: '\\bar', bar: '\\baz', baz: '\\foo' }]])(
+  it.each([
+    [{ myempty: '\\empty', emptyset: '\\myempty' }],
+    [{ emptyset: '\\myempty', myempty: '\\empty' }],
+  ])('give way in any order of definition: %o', (looping) => {
+    expect(validateLatex('\\myempty\\emptyset', { macros: looping })).toEqual(
+      []
+    );
+  });
+
+  it.each([[{ foo: '\\foo' }], [{ foo: '\\qux', qux: '\\baz', baz: '\\foo' }]])(
     'are left out when only they make the loop: %o',
     (looping) => {
       expect(validateLatex('\\foo', { macros: looping })).not.toEqual([]);

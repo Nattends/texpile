@@ -223,6 +223,9 @@ export type ToLatexOptions = {
   // Don't emit unnecessary style shift commands: you can assume we're in
   // this default mode.
   defaultMode: 'text' | 'math' | 'inline-math';
+
+  // Scripts written outside the unicode-math command they were read in
+  detachedScripts?: Atom;
 };
 
 // IMPORTANT: when adding a new atom type, add its constructor to `toJson()`

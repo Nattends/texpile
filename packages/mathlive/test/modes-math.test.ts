@@ -87,4 +87,40 @@ describe('a unicode-math alphabet written back', () => {
   it('writes the command set inside it', () => {
     expect(reread('\\symbf{\\mathbf{x}}')).toBe('\\mathbf{x}');
   });
+
+  it.each([
+    ['\\symbf{\\mathbb{R}^{n}}', '\\mathbf{\\mathbb{R}}^{\\symbf{n}}'],
+    ['\\symbf{\\mathcal{A}_{i}}', '\\mathbf{\\mathcal{A}}_{\\symbf{i}}'],
+    ['\\symbf{\\mathrm{e}_z}', '\\mathrm{e}_{\\symbf{z}}'],
+    ['\\symbf{\\mathbf{A}^{\\mathsf{T}}}', '\\mathbf{A}^{\\mathsf{T}}'],
+    [
+      '\\symbf{\\mathbf{A}^{\\mathbf{T}}x}',
+      '\\mathbf{A}^{\\mathbf{T}}\\symbf{x}',
+    ],
+    ['\\symup{\\mathbb{R}^{\\mathrm{T}}}', '\\mathbb{R}^{\\symup{T}}'],
+    ['\\symbf{\\symup{d}^{2}x}', '\\symup{d}^{\\symbf{2}}\\symbf{x}'],
+    ["\\symbf{\\mathbb{R}'}", '\\mathbf{\\mathbb{R}}^{\\prime}'],
+  ])('keeps the scripts of %s on their base', (latex, written) => {
+    const root = parseLatex(latex);
+    expect(Atom.serialize(root, { defaultMode: 'math' })).toBe(written);
+    expect(Atom.serialize(root, { defaultMode: 'math' })).toBe(written);
+    expect(reread(written)).toBe(written);
+  });
+
+  it('follows a base edited after it was read', () => {
+    const root = parseLatex('\\symbf{x^{2}}');
+    const base = root.find((x) => x.value === 'x')!;
+    delete base.style.verbatimAlphabet;
+    expect(Atom.serialize(root, { defaultMode: 'math' })).toBe(
+      '\\mathbf{x}^{\\symbf{2}}'
+    );
+    base.style.verbatimAlphabet = '\\symbf';
+    expect(Atom.serialize(root, { defaultMode: 'math' })).toBe('\\symbf{x^2}');
+  });
+
+  it('keeps two primes under the command', () => {
+    expect(reread('\\symbf{x^{\\prime\\prime}}')).toBe(
+      '\\symbf{x^{\\prime\\prime}}'
+    );
+  });
 });

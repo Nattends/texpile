@@ -166,11 +166,15 @@ export class MathMode extends Mode {
 
   serialize(run: Atom[], options: ToLatexOptions): string[] {
     const mathOptions: ToLatexOptions = { ...options, defaultMode: 'math' };
-    const result = byAlphabet(run).flatMap((x) => {
-      const alphabet = alphabetSpelling(x[0]);
+    const result = byAlphabet(run).flatMap(({ atoms, isDetached }) => {
+      if (isDetached) {
+        const detachedScripts = atoms[0];
+        return [detachedScripts._serialize({ ...mathOptions, detachedScripts })];
+      }
+      const alphabet = alphabetSpelling(atoms[0]);
       return alphabet
-        ? emitAlphabetRun(x, alphabet, mathOptions)
-        : emitBoldRun(x, mathOptions);
+        ? emitAlphabetRun(atoms, alphabet, mathOptions)
+        : emitBoldRun(atoms, mathOptions);
     });
     if (result.length === 0 || options.defaultMode !== 'text') return result;
     return ['$ ', ...result, ' $'];
@@ -307,14 +311,36 @@ function alphabetSpelling(atom: Atom | undefined): string | undefined {
     : undefined;
 }
 
-function byAlphabet(run: readonly Atom[]): Atom[][] {
-  const result: Atom[][] = [];
-  for (const atom of run) {
+// scripts read in a unicode-math command whose base is written outside it, as in
+// \symbf{\mathbb{R}^n}: they stay on the base, and the command goes around each of them
+function isDetachedScripts(atom: Atom, base: Atom | undefined): boolean {
+  if (atom.type !== 'subsup' || !base || base.type === 'first') return false;
+  const alphabet = alphabetSpelling(atom);
+  return !!alphabet && alphabetSpelling(base) !== alphabet;
+}
+
+// the parent, unless its style is not written around its children
+function writtenParent(
+  parent: Atom | undefined,
+  options: ToLatexOptions
+): Atom | undefined {
+  return parent === options.detachedScripts ? undefined : parent;
+}
+
+function byAlphabet(run: readonly Atom[]) {
+  const result: { atoms: Atom[]; isDetached: boolean }[] = [];
+  run.forEach((atom, i) => {
+    const isDetached = isDetachedScripts(atom, run[i - 1]);
     const last = result[result.length - 1];
-    if (last && alphabetSpelling(last[0]) === alphabetSpelling(atom))
-      last.push(atom);
-    else result.push([atom]);
-  }
+    if (
+      !isDetached &&
+      last &&
+      !last.isDetached &&
+      alphabetSpelling(last.atoms[0]) === alphabetSpelling(atom)
+    )
+      last.atoms.push(atom);
+    else result.push({ atoms: [atom], isDetached });
+  });
   return result;
 }
 
@@ -328,7 +354,7 @@ function emitAlphabetRun(
     parentBranch === 'superscript' || parentBranch === 'subscript';
   // inside the command already, unless this is a script written after it
   const isNested =
-    alphabetSpelling(parent) === alphabet &&
+    alphabetSpelling(writtenParent(parent, options)) === alphabet &&
     (!isScript || canHoldScripts(parent!, alphabet));
   return emitCommandRun(run, isNested ? '' : alphabet, options);
 }
@@ -339,7 +365,11 @@ function canHoldScripts(atom: Atom, command: string): boolean {
   const scripts = [
     ...(atom.branch('subscript') ?? []),
     ...(atom.branch('superscript') ?? []),
-  ].filter((x) => x.type !== 'first' && x.command !== '\\prime');
+  ].filter(
+    (x) =>
+      x.type !== 'first' &&
+      (x.command !== '\\prime' || x.style.verbatimAlphabet)
+  );
   return (
     scripts.some((x) => x.style.verbatimAlphabet === command) &&
     scripts.every((x) => x.style.verbatimAlphabet)
@@ -379,7 +409,7 @@ function emitBoldRun(run: Atom[], options: ToLatexOptions): string[] {
     if (weight !== 'bold') return [joinLatex(emitVariantRun(bold, options))];
 
     // If the parent is already bold, don't emit the bold command
-    if (weightString(bold[0].parent!) === 'bold')
+    if (weightString(writtenParent(bold[0].parent, options)!) === 'bold')
       return [joinLatex(emitVariantRun(bold, options))];
 
     return bySpelling(bold).map((x) => emitBoldCommand(x, options));
@@ -428,7 +458,7 @@ function emitVariantRun(
   options: ToLatexOptions
 ): string[] {
   const { parent } = run[0];
-  const contextVariant = variantString(parent!);
+  const contextVariant = variantString(writtenParent(parent, options)!);
   return getPropertyRuns(run, 'variant').map((x) => {
     const variant = variantString(x[0]);
     let command = '';

@@ -45,6 +45,7 @@ import { layoutBox } from '../core/box-layout';
 import { LayoutOptions } from './options';
 import { ContextInterface } from 'core/types';
 import {
+  getDefinition,
   getMacroDefinition,
   getMacros,
   normalizeMacroDictionary,
@@ -437,7 +438,12 @@ function withoutLoops(
 ): NormalizedMacroDictionary {
   const builtIn = getMacros();
   const result = { ...macros };
-  const replaceable = new Set(documentNames);
+  // MathLive's names first: giving one back can end the loop of a name only the document has
+  const isMathLive = (name: string): number =>
+    Number(name in builtIn || !!getDefinition(`\\${name}`));
+  const replaceable = new Set(
+    [...documentNames].sort((a, b) => isMathLive(b) - isMathLive(a))
+  );
   let hasReplaced = true;
   // MathLive's definition can close another loop through the document's
   while (hasReplaced) {
