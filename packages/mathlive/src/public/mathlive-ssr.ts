@@ -44,10 +44,7 @@ import { applyInterBoxSpacing } from '../core/inter-box-spacing';
 import { layoutBox } from '../core/box-layout';
 import { LayoutOptions } from './options';
 import { ContextInterface } from 'core/types';
-import {
-  getMacroDefinition,
-  normalizeMacroDictionary,
-} from '../latex-commands/definitions';
+import { getMacroDefinition, getMacros } from '../latex-commands/definitions';
 
 /**
  * Convert a LaTeX string to a string of HTML markup.
@@ -416,7 +413,8 @@ const normalizedByDictionary = new WeakMap<object, NormalizedMacroDictionary>();
 function normalizedMacros(macros: MacroDictionary): NormalizedMacroDictionary {
   let known = normalizedByDictionary.get(macros);
   if (!known) {
-    known = normalizeMacroDictionary(macros);
+    // the document's own come over MathLive's
+    known = getMacros(macros);
     normalizedByDictionary.set(macros, known);
   }
   return known;
@@ -434,7 +432,7 @@ export function validateLatex(
 ): LatexSyntaxError[] {
   const context = { ...getDefaultContext() };
   if (options?.macros) {
-    const macros = normalizeMacroDictionary(options.macros);
+    const macros = normalizedMacros(options.macros);
     context.getMacro = (token) => getMacroDefinition(token, macros);
   }
   return validateLatexInternal(s, { context });

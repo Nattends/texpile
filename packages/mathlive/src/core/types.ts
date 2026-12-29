@@ -167,6 +167,8 @@ export type PrivateStyle = Style & {
   verbatimBackgroundColor?: string;
   /** the command a bold run was set with, `\boldsymbol`, `\bm` or `\mathbf` */
   verbatimBold?: string;
+  /** the unicode-math command the letters were set with, `\symbfit` */
+  verbatimAlphabet?: string;
 };
 
 /**

@@ -36,6 +36,7 @@ import { T, Tc, S, Sc, SS, SSc } from '../core/mathstyle';
 import { VBox } from '../core/v-box';
 import type { Argument } from './types';
 import { removeItalic } from '../editor-model/styling';
+import { SYMBOL_ALPHABETS } from '../core/modes-utils';
 
 defineFunction('mathtip', '{:auto}{:math}', {
   createAtom: (
@@ -501,6 +502,22 @@ defineFunction('mathtt', '{:math*}', {
     variantStyle: 'up',
   }),
 });
+
+// The name is kept on the letters to write them back as they were read
+for (const [command, [variant, variantStyle]] of Object.entries(
+  SYMBOL_ALPHABETS
+)) {
+  defineFunction(command, '{:math*}', {
+    applyMode: 'math',
+    applyStyle: (style, name) => ({
+      ...style,
+      variant,
+      variantStyle,
+      verbatimBold: undefined,
+      verbatimAlphabet: name,
+    }),
+  });
+}
 
 defineFunction('it', '{:rest*}', {
   applyStyle: (style) => ({

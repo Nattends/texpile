@@ -2,6 +2,10 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { MathfieldElement } from '../src/mathlive';
 import { stubBrowser } from './browser';
+import {
+  convertLatexToMarkup,
+  validateLatex,
+} from '../src/public/mathlive-ssr';
 
 let MathLive: typeof import('../src/mathlive');
 
@@ -116,5 +120,33 @@ describe("MathLive's own keycaps", () => {
     const keycap = document.querySelector('.MLK__keycap')!.innerHTML;
     keyboard.hide({ animate: false });
     expect(keycap).toContain('class="ML__box-placeholder"');
+  });
+});
+
+describe('the alphabets of unicode-math', () => {
+  const errorsOf = (latex: string) =>
+    validateLatex(latex).map((error) => error.code);
+
+  it.each([
+    ['symup', 'ML__cmr'],
+    ['symit', 'ML__mathit'],
+    ['symbf', 'ML__mathbf'],
+    ['symbfup', 'ML__mathbf'],
+    ['symbfit', 'ML__mathbfit'],
+    ['symsf', 'ML__sans'],
+    ['symtt', 'ML__tt'],
+    ['symbb', 'ML__bb'],
+    ['symcal', 'ML__cal'],
+    ['symscr', 'ML__script'],
+    ['symfrak', 'ML__frak'],
+  ])('sets \\%s', (command, fontClass) => {
+    expect(errorsOf(`\\${command}{A}`)).toEqual([]);
+    expect(convertLatexToMarkup(`\\${command}{A}`)).toContain(fontClass);
+  });
+
+  it('sets lowercase Greek in bold italic', () => {
+    expect(convertLatexToMarkup('\\symbfit{\\alpha}')).toContain(
+      'ML__mathbfit'
+    );
   });
 });

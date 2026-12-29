@@ -94,6 +94,22 @@ export abstract class Mode {
   ): FontName | null;
 }
 
+/** the alphabet commands of unicode-math, set with the fonts of the \math commands */
+export const SYMBOL_ALPHABETS: Record<string, [Variant, VariantStyle?]> = {
+  symup: ['normal', 'up'],
+  symit: ['normal', 'italic'],
+  // lowercase Greek is bold italic in both, the fonts have no bold upright one
+  symbf: ['normal', 'bold'],
+  symbfup: ['normal', 'bold'],
+  symbfit: ['normal', 'bolditalic'],
+  symsf: ['sans-serif', 'up'],
+  symtt: ['monospace', 'up'],
+  symbb: ['double-struck'],
+  symcal: ['calligraphic'],
+  symscr: ['script'],
+  symfrak: ['fraktur'],
+};
+
 /*
  * Return an array of runs with the same mode
  */

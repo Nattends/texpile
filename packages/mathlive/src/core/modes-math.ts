@@ -2,6 +2,7 @@ import { Atom } from './atom';
 import { joinLatex, latexCommand } from './tokenizer';
 import {
   getPropertyRuns,
+  SYMBOL_ALPHABETS,
   Mode,
   variantString,
   weightString,
@@ -164,7 +165,13 @@ export class MathMode extends Mode {
   }
 
   serialize(run: Atom[], options: ToLatexOptions): string[] {
-    const result = emitBoldRun(run, { ...options, defaultMode: 'math' });
+    const mathOptions: ToLatexOptions = { ...options, defaultMode: 'math' };
+    const result = byAlphabet(run).flatMap((x) => {
+      const alphabet = alphabetSpelling(x[0]);
+      return alphabet
+        ? emitAlphabetRun(x, alphabet, mathOptions)
+        : emitBoldRun(x, mathOptions);
+    });
     if (result.length === 0 || options.defaultMode !== 'text') return result;
     return ['$ ', ...result, ' $'];
   }
@@ -286,6 +293,38 @@ export class MathMode extends Mode {
 
     return fontName;
   }
+}
+
+// the unicode-math command an atom was read from, while it still has the style that command sets
+function alphabetSpelling(atom: Atom | undefined): string | undefined {
+  const spelling = atom?.style?.verbatimAlphabet;
+  if (!spelling || atom!.style.verbatimBold) return undefined;
+  const [variant, variantStyle] = SYMBOL_ALPHABETS[spelling.slice(1)];
+  return atom!.style.variant === variant &&
+    atom!.style.variantStyle === variantStyle
+    ? spelling
+    : undefined;
+}
+
+function byAlphabet(run: readonly Atom[]): Atom[][] {
+  const result: Atom[][] = [];
+  for (const atom of run) {
+    const last = result[result.length - 1];
+    if (last && alphabetSpelling(last[0]) === alphabetSpelling(atom))
+      last.push(atom);
+    else result.push([atom]);
+  }
+  return result;
+}
+
+function emitAlphabetRun(
+  run: Atom[],
+  alphabet: string,
+  options: ToLatexOptions
+): string {
+  // inside the command already
+  const isNested = alphabetSpelling(run[0].parent) === alphabet;
+  return emitCommandRun(run, isNested ? '' : alphabet, options);
 }
 
 // the command a bold run was read from, while its letters still have the shape that command
@@ -413,45 +452,62 @@ function emitVariantRun(
       console.assert(command !== undefined);
     }
 
-    // When we have a variant command, superscripts/subscripts should be
-    // applied AFTER the variant command, not inside it.
-    // For example, \mathbb{R}^0 not \mathbb{R^0}
-    // See issue #2867
-    let trailingSupsub = '';
-    const lastAtom = x[x.length - 1];
-    const hasTrailingSupsub =
-      command &&
-      x.length > 0 &&
-      (lastAtom.branch('subscript') !== undefined ||
-        lastAtom.branch('superscript') !== undefined);
+    return emitCommandRun(x, command, options);
+  });
+}
 
-    if (hasTrailingSupsub) trailingSupsub = lastAtom.supsubToLatex(options);
-
-    const arg = joinLatex(
-      x.map((atom, index) => {
-        // For the last atom with a superscript/subscript in a variant command,
-        // serialize without the supsub (we'll add it after the command)
-        if (hasTrailingSupsub && index === x.length - 1) {
-          // Get the definition to check if it has a custom serializer
-          const def = getDefinition(atom.command, atom.mode);
-          if (def?.serialize) return def.serialize(atom, options);
-
-          // Serialize the atom without superscript/subscript
-          if (atom.body && atom.command)
-            return latexCommand(atom.command, atom.bodyToLatex(options));
-
-          if (atom.body) return atom.bodyToLatex(options);
-
-          if (!atom.value || atom.value === '\u200B') return '';
-          return atom.command || atom.value;
-        }
-        return atom._serialize(options);
-      })
+function emitCommandRun(
+  x: readonly Atom[],
+  command: string,
+  options: ToLatexOptions
+): string {
+  // When we have a variant command, superscripts/subscripts should be
+  // applied AFTER the variant command, not inside it.
+  // For example, \mathbb{R}^0 not \mathbb{R^0}
+  // See issue #2867
+  let trailingSupsub = '';
+  const lastAtom = x[x.length - 1];
+  const scripts = [
+    ...(lastAtom.branch('subscript') ?? []),
+    ...(lastAtom.branch('superscript') ?? []),
+  ].filter((atom) => atom.type !== 'first');
+  // scripts set with the same unicode-math command stay inside it
+  const hasTrailingSupsub =
+    command &&
+    x.length > 0 &&
+    (lastAtom.branch('subscript') !== undefined ||
+      lastAtom.branch('superscript') !== undefined) &&
+    !(
+      scripts.length > 0 &&
+      scripts.every((atom) => alphabetSpelling(atom) === command)
     );
 
-    if (!command) return arg;
-    return latexCommand(command, arg) + trailingSupsub;
-  });
+  if (hasTrailingSupsub) trailingSupsub = lastAtom.supsubToLatex(options);
+
+  const arg = joinLatex(
+    x.map((atom, index) => {
+      // For the last atom with a superscript/subscript in a variant command,
+      // serialize without the supsub (we'll add it after the command)
+      if (hasTrailingSupsub && index === x.length - 1) {
+        // Get the definition to check if it has a custom serializer
+        const def = getDefinition(atom.command, atom.mode);
+        if (def?.serialize) return def.serialize(atom, options);
+
+        // Serialize the atom without superscript/subscript
+        if (atom.body && atom.command)
+          return latexCommand(atom.command, atom.bodyToLatex(options));
+
+        if (atom.body) return atom.bodyToLatex(options);
+
+        if (!atom.value || atom.value === '\u200B') return '';
+        return atom.command || atom.value;
+      }
+      return atom._serialize(options);
+    })
+  );
+
+  if (!command) return arg;
+  return latexCommand(command, arg) + trailingSupsub;
 }
 
 // Singleton class
